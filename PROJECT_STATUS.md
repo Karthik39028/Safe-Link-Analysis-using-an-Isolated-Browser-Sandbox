@@ -56,10 +56,18 @@
 ## Known Issues & Environment Gaps
 
 1. **Python version mismatch:** Target backend runtime is **Python 3.12**, while the inspected local environment only has **Python 3.14.7** (`C:\Python314\python.exe`). Resolution needed before Stage 1 (install Python 3.12 or standardize backend execution inside `python:3.12-slim` Docker containers).
-2. **Git repository not initialized:** `d:\Hackathon` is not currently a Git repository and is not connected to a GitHub `SafeScope` remote. Intentionally left untouched per Stage 0 rules ("Do not automatically commit or push changes to GitHub").
-3. **Docker daemon not verified:** Docker CLI `29.9.3` is installed, but daemon connectivity / Linux container support could not be verified inside the sandbox environment (`C:\Users\mural\.docker\config.json` access restricted).
-4. **Threat intelligence credentials unconfigured:** External API keys (`VIRUSTOTAL_API_KEY`, `URLSCAN_API_KEY`, `GOOGLE_SAFE_BROWSING_API_KEY`, `ABUSEIPDB_API_KEY`) are intentionally empty templates until Stage 5.
-5. **No application tests exist yet:** Automated unit, integration, e2e, and security tests are scheduled to start in Stage 1.
+2. **Docker daemon not verified:** Docker CLI `29.9.3` is installed, but daemon connectivity / Linux container support could not be verified inside the sandbox environment.
+3. **Threat intelligence credentials unconfigured:** External API keys (`VIRUSTOTAL_API_KEY`, `URLSCAN_API_KEY`, `GOOGLE_SAFE_BROWSING_API_KEY`, `ABUSEIPDB_API_KEY`) are intentionally empty templates until Stage 5.
+4. **No application tests exist yet:** Automated unit, integration, e2e, and security tests are scheduled to start in Stage 1.
+
+---
+
+## Version Control Status
+
+- **Repository URL:** https://github.com/Karthik39028/Safe-Link-Analysis-using-an-Isolated-Browser-Sandbox.git
+- **Primary Branch:** `main` (tracking `origin/main`)
+- **Initialization Status:** Completed (initial Stage 0 baseline commit `3b2f641` pushed to `origin/main`).
+- **Workflow & Commit Convention:** Documented in [README.md](README.md) and [.agents/rules/github-workflow.md](.agents/rules/github-workflow.md).
 
 ---
 
@@ -77,4 +85,3 @@
 Before starting Stage 1, confirm:
 1. Approval of the Stage 0 foundation structure, rules, and documentation.
 2. Preference for Python runtime strategy (install Python 3.12 locally vs. Docker `python:3.12-slim`).
-3. Whether you want `git init` and an initial baseline commit performed locally before Stage 1.

@@ -141,7 +141,7 @@ SafeScope/
 | Python | `3.14.7` (`C:\Python314\python.exe`) | **Version gap:** Python 3.12 is NOT installed locally. Install Python 3.12 or use `python:3.12-slim` Docker image before Stage 1. |
 | Node.js / npm | `v26.7.0` / `11.19.0` | Installed (verify Vite/Vitest compatibility during Stage 6). |
 | Docker CLI | `29.9.3` (build `5457199`) | CLI installed; Docker daemon connectivity not yet verified inside sandbox. |
-| Git | `2.55.0.windows.5` | Installed; workspace is not yet initialized as a Git repository (deferred per Stage 0 rules). |
+| Git | `2.55.0.windows.5` | Initialized on `main`, tracking `origin/main`. |
 
 ---
 
@@ -173,3 +173,36 @@ SafeScope/
 ## Stage-Wise Development Workflow
 
 SafeScope is built strictly one approved stage at a time following an 11-step workflow (inspect → review → plan → implement → test → verify → document → commit summary). See [docs/ROADMAP.md](docs/ROADMAP.md) and [prompts/stage-template.md](prompts/stage-template.md).
+
+---
+
+## Version Control & GitHub Workflow
+
+- **Repository URL:** https://github.com/Karthik39028/Safe-Link-Analysis-using-an-Isolated-Browser-Sandbox.git
+- **Primary Branch:** `main` (tracking `origin/main`)
+- **Initialization Status:** Initialized and pushed (Stage 0 baseline commit `3b2f641`).
+
+### Milestone Workflow
+
+```text
+git status
+git diff
+git add <approved-files>
+git diff --cached
+git commit -m "<type>(<scope>): <summary>"
+git push origin main
+```
+
+### Commit Naming Convention
+
+| Prefix | Purpose |
+| --- | --- |
+| `feat` | New functionality |
+| `fix` | Bug fixes |
+| `docs` | Documentation updates |
+| `test` | Test additions or updates |
+| `security` | Security hardening and controls |
+| `refactor` | Code restructuring without behavior change |
+| `chore` | Configuration and maintenance |
+
+Never commit `.env` files, API keys, credentials, private certificates, cookies, quarantined artifacts, or unverified changes. Never force-push or rewrite Git history.
