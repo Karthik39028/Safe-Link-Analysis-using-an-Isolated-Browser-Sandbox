@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
@@ -41,8 +42,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title=active_settings.APP_NAME,
         version=active_settings.APP_VERSION,
         description=(
-            "SafeScope API foundation for safe link analysis using an isolated "
-            "browser sandbox. Stage 1A exposes application health and core infrastructure only."
+            "SafeScope API for safe link analysis using an isolated browser sandbox, "
+            "URL intelligence, explainable risk scoring, and PostgreSQL scan history."
         ),
         debug=active_settings.DEBUG,
         docs_url="/docs",
@@ -50,6 +51,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=f"{active_settings.API_V1_PREFIX}/openapi.json",
         lifespan=lifespan,
     )
+
+    allowed_origins = active_settings.cors_origins_list()
+    if allowed_origins:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=allowed_origins,
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_headers=["Content-Type", "Accept"],
+        )
 
     if settings is not None:
         application.dependency_overrides[get_settings] = lambda: active_settings
@@ -63,11 +74,7 @@ _default_app: FastAPI | None = None
 
 
 def __getattr__(name: str) -> object:
-    """Lazily instantiate the default ASGI app on attribute access (PEP 562).
-
-    Prevents importing ``create_app`` during tests from eagerly loading
-    ``backend/.env`` or mutating logging handlers at import time.
-    """
+    """Lazily instantiate the default ASGI app on attribute access (PEP 562)."""
     global _default_app
     if name == "app":
         if _default_app is None:
