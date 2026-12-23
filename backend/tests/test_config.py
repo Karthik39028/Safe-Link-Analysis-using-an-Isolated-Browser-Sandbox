@@ -16,6 +16,15 @@ _ENV_KEYS = (
     "DEBUG",
     "LOG_LEVEL",
     "LOG_FORMAT",
+    "DATABASE_URL",
+    "DB_POOL_SIZE",
+    "DB_MAX_OVERFLOW",
+    "DB_ECHO",
+    "REDIS_URL",
+    "CELERY_BROKER_URL",
+    "CELERY_RESULT_BACKEND",
+    "CELERY_TASK_ALWAYS_EAGER",
+    "CELERY_TASK_TIME_LIMIT_SECONDS",
 )
 
 
@@ -82,6 +91,11 @@ def test_debug_rejected_in_production() -> None:
         Settings(_env_file=None, APP_ENV="production", DEBUG=True)
 
 
+def test_placeholder_credentials_rejected_in_production() -> None:
+    with pytest.raises(ValidationError, match="placeholder credentials in production"):
+        Settings(_env_file=None, APP_ENV="production", DEBUG=False)
+
+
 def test_get_settings_is_cached(monkeypatch: pytest.MonkeyPatch) -> None:
     _clear_app_env(monkeypatch)
     first = get_settings()
@@ -100,20 +114,27 @@ def test_get_settings_is_cached(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_sensitive_env_vars_are_not_exposed(
     monkeypatch: pytest.MonkeyPatch, client: TestClient
 ) -> None:
-    secret_db_url = "postgresql+asyncpg://user:supersecret@db:5432/safescope"
+    secret_db_url = "postgresql+psycopg://user:supersecret@db:5432/safescope"
+    secret_redis_url = "redis://:redisSuperSecret@cache:6379/0"
     secret_vt_key = "vt-secret-token-value-12345"
     secret_sandbox = "sandbox-shared-secret-value-999"
 
     monkeypatch.setenv("DATABASE_URL", secret_db_url)
+    monkeypatch.setenv("REDIS_URL", secret_redis_url)
+    monkeypatch.setenv("CELERY_BROKER_URL", secret_redis_url)
+    monkeypatch.setenv("CELERY_RESULT_BACKEND", secret_redis_url)
     monkeypatch.setenv("VIRUSTOTAL_API_KEY", secret_vt_key)
     monkeypatch.setenv("SANDBOX_SHARED_SECRET", secret_sandbox)
 
     settings = Settings(_env_file=None)
-    dumped = json.dumps(settings.model_dump())
+    dumped = settings.model_dump_json()
     safe_log = json.dumps(settings.safe_log_dict())
     health_text = client.get("/api/v1/health").text
 
     for output in (dumped, safe_log, health_text):
         assert secret_db_url not in output
+        assert secret_redis_url not in output
+        assert "supersecret" not in output
+        assert "redisSuperSecret" not in output
         assert secret_vt_key not in output
         assert secret_sandbox not in output

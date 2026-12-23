@@ -32,6 +32,10 @@ def test_health_endpoint_reflects_configured_settings() -> None:
         DEBUG=False,
         LOG_LEVEL="WARNING",
         LOG_FORMAT="json",
+        DATABASE_URL="postgresql+psycopg://produser:test-non-placeholder@db:5432/safescope",
+        REDIS_URL="redis://:test-non-placeholder@redis:6379/0",
+        CELERY_BROKER_URL="redis://:test-non-placeholder@redis:6379/1",
+        CELERY_RESULT_BACKEND="redis://:test-non-placeholder@redis:6379/2",
     )
     custom_app = create_app(settings=custom_settings)
 

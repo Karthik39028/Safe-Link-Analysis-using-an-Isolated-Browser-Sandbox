@@ -1,0 +1,85 @@
+# SafeScope — Local Development Infrastructure
+# Provides PostgreSQL, Redis, and the hardened egress proxy on an internal sandbox network.
+# Run FastAPI and Celery locally via D:\Hackathon\.venv during development.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: safescope-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-safescope}
+      POSTGRES_USER: ${POSTGRES_USER:-safescope}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME_LOCAL_DEV_ONLY}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - safescope_pgdata:/var/lib/postgresql/data
+    networks:
+      - default
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-safescope} -d ${POSTGRES_DB:-safescope}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  redis:
+    image: redis:7-alpine
+    container_name: safescope-redis
+    restart: unless-stopped
+    command:
+      [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--requirepass",
+        "${REDIS_PASSWORD:-CHANGE_ME_LOCAL_DEV_ONLY}",
+      ]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - safescope_redisdata:/data
+    networks:
+      - default
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=${REDIS_PASSWORD:-CHANGE_ME_LOCAL_DEV_ONLY} redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  egress-proxy:
+    build:
+      context: ./sandbox/network
+    image: safescope-egress-proxy:latest
+    container_name: safescope-egress-proxy
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      EGRESS_LISTEN_HOST: "0.0.0.0"
+      EGRESS_LISTEN_PORT: "3128"
+      EGRESS_ALLOW_TEST_TARGET: ${EGRESS_ALLOW_TEST_TARGET:-}
+    networks:
+      - sandbox_internal
+      - egress_public
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3128/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+networks:
+  default:
+  sandbox_internal:
+    name: safescope_sandbox_internal
+    internal: true
+  egress_public:
+
+volumes:
+  safescope_pgdata:
+  safescope_redisdata:
