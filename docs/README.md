@@ -12,10 +12,10 @@ Central index for all technical, architectural, security, and planning documenta
 
 ## Planning & Governance (`docs/`)
 
-- [ROADMAP.md](ROADMAP.md) — Stage-wise implementation roadmap (Stages 0–8), dependencies, deliverables, and approval gates.
+- [DATABASE_DESIGN.md](../DATABASE_DESIGN.md) — PostgreSQL schema, Mermaid ERD, constraints, JSONB/enum strategy, and Alembic workflow (Stage 1B).
+- [ROADMAP.md](ROADMAP.md) — Official hackathon stage-wise roadmap (Stages 0–8), deployment-first invariants, and delivery checklist.
 - [FOUNDATION_CHECKLIST.md](FOUNDATION_CHECKLIST.md) — Acceptance checklist and verification record for Stage 0.
 
 ## Planned Documents (Deferred per ADR-005)
 
-- `DATABASE_DESIGN.md` — Scheduled for **Stage 1** alongside SQLAlchemy ORM models and Alembic migrations.
-- `API_DOCUMENTATION.md` — Scheduled for **Stage 1–2** alongside FastAPI `/api/v1` endpoints and Pydantic schemas.
+- `API_DOCUMENTATION.md` — Scheduled alongside full `/api/v1` scan endpoints in Stage 3.

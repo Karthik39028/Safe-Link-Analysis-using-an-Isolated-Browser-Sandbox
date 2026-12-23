@@ -1,6 +1,6 @@
 # SafeScope Architecture
 
-**Status:** Initial Baseline (Stage 0) — Core architectural boundaries and decisions locked prior to Stage 1 implementation.
+**Status:** Implemented (Stages 0–7) — Core backend, isolated Docker/Playwright sandbox, egress proxy, URL intelligence, phishing analyzer, explainable risk engine, React dashboard, and production Compose configuration implemented. PDF export (`reporting/`) remains deferred.
 
 ---
 
@@ -28,7 +28,7 @@
 | 7 | Risk assessment | `backend/app/services/risk_engine/` | Explainable scoring, indicator weighting, coverage/confidence tracking |
 | 8 | Database & persistence | `backend/app/models/`, `backend/alembic/` | SQLAlchemy ORM, PostgreSQL schema, Alembic migrations |
 | 9 | Background processing | `backend/app/workers/` | Celery tasks over Redis broker/backend |
-| 10 | Reporting & forensics | `backend/app/services/reporting/` | Structured forensic reports and SSRF-safe PDF generation |
+| 10 | Reporting & forensics | `backend/app/services/reporting/` | *Deferred optional module (PDF export not implemented yet)* |
 
 ---
 
@@ -181,10 +181,15 @@ The Risk Engine (Stage 5) will evaluate normalized evidence records across four 
 3. **Phishing & Impersonation Indicators** (Module 4): credential collection forms, brand similarity mismatch, deceptive UI/content cues.
 4. **External Threat Intelligence** (Module 5): reputation verdicts correlated with timestamps and provider provenance.
 
-Every final assessment must output:
-- Numeric risk score (`0–100`) and classification (`safe`, `suspicious`, `malicious`, or `inconclusive` when evidence coverage is insufficient).
-- Evidence coverage ratio (percentage of expected checks successfully `collected`).
-- Human-readable list of contributing **risk factors**, **mitigating/clean signals**, and **missing/unavailable checks**.
+- `0–19`: `low` **only when** `evidence_coverage >= 0.5`; otherwise classified as `inconclusive`
+- `20–39`: `moderate`
+- `40–69`: `high`
+- `70–100`: `critical`
+
+Every final assessment persists structured `findings` rows and outputs:
+- Numeric risk score (`0–100`) and classification (`low`, `moderate`, `high`, `critical`, or `inconclusive`).
+- Evidence coverage ratio (fraction of expected checks successfully `collected`).
+- Human-readable list of contributing **findings** (severity, confidence, score impact, explanation, supporting evidence, recommended action), summary string, and **missing/unavailable checks**.
 
 ---
 
@@ -208,4 +213,8 @@ Every final assessment must output:
 
 ### ADR-005: Stage-Gated Creation of `DATABASE_DESIGN.md` and `API_DOCUMENTATION.md`
 - **Decision:** Defer `DATABASE_DESIGN.md` until Stage 1 (alongside SQLAlchemy/Alembic schema design) and `API_DOCUMENTATION.md` until Stage 1–2 (alongside real FastAPI OpenAPI specs).
-- **Rationale:** Avoids speculative schema documentation that immediately drifts from implemented models and endpoints.
+- **Rationale:** Avoids speculative schema documentation that immediately drifts from implemented models and endpoints. *(Both documents are now created and synchronized with the implemented models and routes.)*
+
+### ADR-006: Narrow Policy-Enforcing Docker API Gateway (`sandbox/docker_gateway/`)
+- **Decision:** Replace broad third-party socket proxies (`tecnativa/docker-socket-proxy:0.3`) with a zero-dependency Python stdlib Docker API gateway (`safescope-docker-gateway:latest`) on `docker_control` (`internal: true`), and use an attach-free `SandboxManager` lifecycle (`create` → `start` → `wait` → `logs` → `kill`/`rm -f`).
+- **Rationale:** `tecnativa/docker-socket-proxy:0.3` allowed `POST /containers/*/exec` whenever `CONTAINERS=1` and `POST=1`. The narrow gateway enforces exact method/path allow-lists, container name/ID scoping, and hardened container-create payload invariants while denying `exec`, `attach`, `archive`, privileged mode, bind mounts, and non-scan containers with HTTP `403`.

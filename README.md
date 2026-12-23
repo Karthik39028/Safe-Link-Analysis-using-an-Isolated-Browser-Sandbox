@@ -4,22 +4,22 @@
 
 SafeScope is a cybersecurity URL analysis platform designed to inspect suspicious websites inside a hardened, ephemeral browser sandbox without exposing the user's browser or host system. Instead of relying solely on static URL reputation databases, SafeScope combines static URL/DNS/TLS intelligence, real behavioural telemetry from an isolated Playwright/Chromium container, phishing heuristics, external threat intelligence, and explainable risk scoring to produce detailed forensic reports.
 
-> **Current Development Stage:** **Stage 0 — Project Initialization & Engineering Foundation** (complete, pending approval before Stage 1). No scanning engine, Docker sandbox execution, database, or dashboard UI has been implemented yet.
+> **Current Development Stage:** **Stages 0–6 Implemented & Verified (Uncommitted); Stage 7 Production Docker/HTTPS Config Prepared (Pending Cloud VPS & Domain); Stage 8 Demo-Ready.** PDF report export (`backend/app/services/reporting/`) is deferred as an optional module.
 
 ---
 
 ## Core Modules
 
-| Module | Name | Purpose | Planned Stage |
+| Module | Name | Purpose | Status |
 | --- | --- | --- | --- |
-| 1 | **URL Intelligence Engine** | URL validation, normalization, hostname/IP detection, suspicious pattern checks, DNS records, HTTPS/TLS certificate inspection | Stage 2 |
-| 2 | **Isolated Browser Sandbox** | Ephemeral Docker + Playwright/Chromium sessions with non-root execution, resource limits, network-layer SSRF/DNS-rebinding defenses, and download quarantine | Stage 3 |
-| 3 | **Behaviour Monitoring** | HTTP request logging, redirect chain tracking, external domain detection, JS errors, login form & download detection, screenshot capture | Stage 3 |
-| 4 | **Phishing Detection** | Fake login interfaces, brand impersonation, credential harvesting form analysis, domain similarity, content classification | Stage 4 |
-| 5 | **Threat Intelligence** | External reputation provider integration, provenance tracking, timestamps, correlation with sandbox evidence | Stage 5 |
-| 6 | **Risk Assessment Engine** | Explainable evidence-based scoring, risk classification, factor breakdown, explicit missing-evidence vs. safety distinction | Stage 5 |
-| 7 | **Security Dashboard** | Scan metrics, classifications, risk distribution charts, scan history, live status, investigation details, network visualization | Stage 6 |
-| 8 | **Reporting & Forensics** | Structured reports, screenshots, redirect chains, network evidence, risk explanations, sanitized PDF export | Stage 7 |
+| 1 | **URL Intelligence Engine** | URL validation, normalization, hostname/IP/obfuscation detection, suspicious lexical checks, DNS records, IP-pinned HTTPS/TLS inspection | **Implemented & Verified** |
+| 2 | **Isolated Browser Sandbox** | Ephemeral Docker + Playwright/Chromium sessions with non-root execution (`UID 10001`), resource limits, network-layer egress proxy (`UID 10002`), SSRF/DNS-rebinding defenses, and `noexec` download quarantine | **Implemented & Verified** |
+| 3 | **Behaviour Monitoring** | HTTP request logging, redirect chain tracking, external domain detection, JS errors, login form & download metadata detection | **Implemented & Verified** |
+| 4 | **Phishing Detection** | Brand lookalike/title mismatches, cross-origin & HTTP credential harvesting forms, urgency language, risky download extensions | **Implemented & Verified** |
+| 5 | **Threat Intelligence** | Optional local blocklist lookup with provenance timestamps; explicitly reports `unavailable` when unconfigured | **Implemented (Local Blocklist Optional)** |
+| 6 | **Risk Assessment Engine** | Explainable rule-based scoring (`0–100`), risk categories (`low`/`moderate`/`high`/`critical`/`inconclusive`), findings, coverage gate (`>= 0.5`) | **Implemented & Verified** |
+| 7 | **Security Dashboard** | React + TypeScript + Vite + Tailwind + Recharts dashboard, URL scanner, results, history, evidence inspector, about page | **Implemented & Verified** |
+| 8 | **Reporting & Forensics** | Structured scan reports & evidence APIs implemented; **PDF export not implemented** | **Partial (No PDF)** |
 
 ---
 
@@ -134,14 +134,36 @@ SafeScope/
 - **Redis:** 7+ (via Docker Compose or local service)
 - **Git:** 2.x
 
-### Local Environment Status (Inspected 2026-12-23)
+### Local Environment Status (Verified 2026-12-23)
 
 | Tool | Observed Locally | Status |
 | --- | --- | --- |
-| Python | `3.14.7` (`C:\Python314\python.exe`) | **Version gap:** Python 3.12 is NOT installed locally. Install Python 3.12 or use `python:3.12-slim` Docker image before Stage 1. |
-| Node.js / npm | `v26.7.0` / `11.19.0` | Installed (verify Vite/Vitest compatibility during Stage 6). |
-| Docker CLI | `29.9.3` (build `5457199`) | CLI installed; Docker daemon connectivity not yet verified inside sandbox. |
-| Git | `2.55.0.windows.5` | Initialized on `main`, tracking `origin/main`. |
+| Python (`.venv`) | `3.12.10` (`D:\Hackathon\.venv\Scripts\python.exe`) | **Ready** (note: Windows `py` default is `3.14.7`, always use `.venv`) |
+| Node.js / npm | `v26.7.0` / `11.19.0` | **Ready** (`frontend` build & `8/8` Vitest tests passed) |
+| Docker Desktop | `29.9.3` (`OSType=linux`), Compose `v5.7.1` | **Ready** (PostgreSQL 16, Redis 7, egress proxy & Playwright sandbox verified live) |
+| Git | `2.55.0.windows.5` | Initialized on `main`, tracking `origin/main` (synced through `86b46fd`) |
+
+### Quick Start (Local Development)
+
+```powershell
+# 1. Start PostgreSQL 16, Redis 7, and the hardened egress proxy
+docker compose up -d
+
+# 2. Apply Alembic migrations (head: 0002_findings_risk_categories)
+D:\Hackathon\.venv\Scripts\python.exe -m alembic -c backend/alembic.ini upgrade head
+
+# 3. Run FastAPI backend (Terminal 1)
+D:\Hackathon\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload
+
+# 4. Run Celery worker (Terminal 2, Windows solo pool)
+$env:PYTHONPATH = "D:\Hackathon\backend"
+D:\Hackathon\.venv\Scripts\python.exe -m celery -A app.workers.celery_app:celery_app worker --pool=solo --loglevel=info
+
+# 5. Run React frontend (Terminal 3)
+npm --prefix frontend run dev
+```
+
+For Linux cloud VPS production deployment with Caddy HTTPS, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and `docker-compose.prod.yml`.
 
 ---
 
@@ -165,8 +187,9 @@ SafeScope/
 | [IMPLEMENTATION_LOG.md](IMPLEMENTATION_LOG.md) | Chronological milestone log |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Stage-by-stage implementation plan (Stages 0–8) |
 | [docs/FOUNDATION_CHECKLIST.md](docs/FOUNDATION_CHECKLIST.md) | Stage 0 acceptance verification checklist |
-| `DATABASE_DESIGN.md` | *Planned for Stage 1* (PostgreSQL schema, ERD, Alembic migrations) |
-| `API_DOCUMENTATION.md` | *Planned for Stage 1–2* (OpenAPI `/api/v1` contract and error codes) |
+| [DATABASE_DESIGN.md](DATABASE_DESIGN.md) | PostgreSQL 16 schema, ERD, 6 tables (`findings` included), Alembic `0001`–`0002` |
+| [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | REST `/api/v1` endpoints, schemas, and error envelope |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Linux VPS production Docker Compose + Caddy HTTPS deployment & backup guide |
 
 ---
 

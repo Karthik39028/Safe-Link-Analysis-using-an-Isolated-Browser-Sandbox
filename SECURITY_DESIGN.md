@@ -1,6 +1,6 @@
 # SafeScope Security Design
 
-**Status:** Initial Security Specification (Stage 0) — Design baseline established. **No security control described below is considered verified until implemented and proven by automated tests in `tests/security/`.**
+**Status:** Implemented & Partially Verified (Stages 0–6) — Core SSRF, egress proxy, container hardening, DNS-rebinding, redirect-to-metadata, download quarantine design, and React XSS escaping controls are implemented. Automated and live Docker verification results are recorded in Section 8 below. PDF report generation (`SEC-11`) is **not implemented** yet.
 
 ---
 
@@ -26,6 +26,7 @@ SafeScope handles **actively hostile, untrusted input** by design. Security cont
 | **Malicious Downloads** | Drive-by executable, script, or archive dropped during page load | Malware execution inside container or host | Intercept downloads to bounded `noexec,nosuid,nodev` quarantine; compute SHA-256 metadata only; never execute |
 | **Resource Exhaustion (DoS)** | Infinite JS loops, fork bombs, memory bombs, giant downloads/screenshots | Host degradation or denial of scanning service | CPU quota, RAM limit, PIDs limit, navigation & total execution timeouts, download & screenshot size caps |
 | **Credential / Data Leakage** | Phishing pages, cookies, or user-submitted URLs with sensitive query tokens | Exposing secrets or session data across scans | Fresh ephemeral browser context per scan, no cookie persistence, never log credentials/secrets, redacted logs |
+| **Docker API / Socket Abuse** | Compromised worker attempting `exec`, `attach`, `archive`, privileged containers, or host/socket bind mounts | Container escape or control-plane takeover | Narrow stdlib `safescope-docker-gateway` enforcing exact method/path allow-list, pinned image/network/user, hardened create-payload invariants, `read_only`, `cap_drop=ALL`, isolated `docker_control` network |
 | **Dashboard XSS / Injection** | Attacker puts `<script>` or HTML payloads in `<title>`, redirect URLs, headers, or DOM text | Script execution in analyst's browser | React auto-escaping, strict CSP, no `dangerouslySetInnerHTML`, URL scheme allow-listing for clickable links |
 | **PDF Report SSRF / XSS** | Malicious HTML/image URLs embedded during forensic PDF export | Server-side file read or internal request from PDF renderer | Strict HTML sanitization + disable external network loading and local file access in PDF generator |
 
@@ -128,14 +129,15 @@ All controls below must have automated verification in `tests/security/` before 
 
 | Test ID | Verification Scenario | Target Stage | Status |
 | --- | --- | --- | --- |
-| SEC-01 | Reject non-HTTP(S) schemes (`file://`, `ftp://`, `gopher://`, `javascript:`) | Stage 2 & 3 | Not Started |
-| SEC-02 | Block loopback (`127.0.0.1`, `[::1]`, `localhost`) at both API and egress proxy | Stage 2 & 3 | Not Started |
-| SEC-03 | Block RFC1918, CGNAT, link-local, ULA, and IPv4-mapped IPv6 (`::ffff:127.0.0.1`) | Stage 2 & 3 | Not Started |
-| SEC-04 | Block cloud metadata endpoints (`169.254.169.254`, `fd00:ec2::254`, `metadata.google.internal`) | Stage 3 | Not Started |
-| SEC-05 | Defeat simulated DNS rebinding (public IP on check 1 → loopback on check 2) | Stage 3 | Not Started |
-| SEC-06 | Block HTTP `302` redirect from public mock server to private/metadata IP | Stage 3 | Not Started |
-| SEC-07 | Verify sandbox container runs non-root, no Docker socket, read-only rootfs, dropped caps | Stage 3 | Not Started |
-| SEC-08 | Verify CPU, memory, PID, and execution-time limits terminate runaway test pages | Stage 3 | Not Started |
-| SEC-09 | Verify malicious/oversized download is quarantined as non-executable and never executed | Stage 3 | Not Started |
-| SEC-10 | Verify dashboard escapes malicious `<title>`, URLs, and headers without XSS | Stage 6 | Not Started |
-| SEC-11 | Verify PDF generator disables external network fetches and local file inclusion | Stage 7 | Not Started |
+| SEC-01 | Reject non-HTTP(S) schemes (`file://`, `ftp://`, `gopher://`, `javascript:`) | Stage 2 & 3 | **Verified** (`tests/security/test_ssrf_and_egress.py` + `test_url_intelligence.py`) |
+| SEC-02 | Block loopback (`127.0.0.1`, `[::1]`, `localhost`) at both API and egress proxy | Stage 2 & 3 | **Verified** (unit tests + live proxy `403` probe) |
+| SEC-03 | Block RFC1918, CGNAT, link-local, ULA, and IPv4-mapped IPv6 (`::ffff:127.0.0.1`) | Stage 2 & 3 | **Verified** (unit tests + live proxy `403` probe) |
+| SEC-04 | Block cloud metadata endpoints (`169.254.169.254`, `fd00:ec2::254`, `metadata.google.internal`) | Stage 3 | **Verified** (unit tests + live proxy `403` + live Chromium 302 redirect E2E block) |
+| SEC-05 | Defeat simulated DNS rebinding (public IP on check 1 → loopback on check 2) | Stage 3 | **Verified** (unit tests proving single DNS resolution + IP pinning in `sandbox/network/policy.py` and `backend/.../network_policy.py`) |
+| SEC-06 | Block HTTP `302` redirect from public mock server to private/metadata IP | Stage 3 | **Verified** (live Playwright Chromium E2E Scan 2: `302` to `169.254.169.254` blocked `403` with `X-SafeScope-Block-Reason: cloud_metadata_endpoint`) |
+| SEC-07 | Verify sandbox container runs non-root, no Docker socket, read-only rootfs, dropped caps | Stage 3 | **Verified** (live container check: `UID=10001`, `NO_DOCKER_SOCK=OK`, `ROOTFS_READONLY=OK`; direct proxy bypass blocked to `1.1.1.1:80`, `safescope-postgres:5432`, `safescope-redis:6379`) |
+| SEC-08 | Verify CPU, memory, PID, and execution-time limits terminate runaway test pages | Stage 3 | **Verified** (cgroup v2 caps, OOM exit `137`, PID fork block `errno=11`, CPU throttling `nr_throttled=21/22`, timeout `6.33s` + `cleanup_confirmed=true`, backend `200 OK` during/after timeout & recovery scan `200`) |
+| SEC-09 | Verify malicious/oversized download is quarantined as non-executable and never executed | Stage 3 | **Verified** (`noexec,nosuid,nodev` `/tmp` mount, `os.execv` denied `PermissionError errno=13`, live direct & meta-refresh `harmless_probe.exe` `44B` captured with exact SHA-256 `b6f8d905...`, flagged `high 54/100`, `quarantine_residual_files=0`) |
+| SEC-10 | Verify dashboard escapes malicious `<title>`, URLs, and headers without XSS | Stage 6 | **Verified** (React auto-escaping, zero `dangerouslySetInnerHTML`, `safeExternalUrl()` scheme allow-list, Vitest XSS assertion) |
+| SEC-11 | Verify PDF generator disables external network fetches and local file inclusion | Stage 7 | **Not Implemented** (PDF export deferred optional module) |
+| SEC-12 | Verify narrow Docker API gateway denies `exec`, `attach`, `archive`, privileged create, bind mounts, and non-scan containers | Stage 7 | **Verified** (`68` unit tests in `tests/security/test_docker_gateway.py` + `22/22` live `403` denials + live attach-free `SandboxManager` scan through gateway) |

@@ -35,69 +35,30 @@ flowchart LR
 - **Verification:** `47/47` Pytest tests passed (`1` upstream Starlette/`httpx` deprecation warning), `27/27` adversarial redaction probes passed, `pip check` clean, live Uvicorn smoke check verified.
 - **Deliverables:** FastAPI app factory with lazy PEP 562 `app`, Pydantic Settings v2, hardened standard-library JSON/text logging with redaction, centralized error handling preserving HTTP headers, `GET /api/v1/health`, and `backend/pyproject.toml`.
 
-### Stage 1B — PostgreSQL, SQLAlchemy, Migrations, Redis & Celery *(Next Milestone)*
-- **Dependencies:** Stage 1A committed (`f3898f2`) and explicit developer authorization.
-- **Deliverables:**
-  - Local dev `docker-compose.yml` for PostgreSQL and Redis (health checks, persistent DB volume, distinct dev/prod config).
-  - SQLAlchemy 2.x ORM models & Alembic migrations (`DATABASE_DESIGN.md`).
-  - Redis broker/result backend & Celery worker scaffold with a minimal verified background task.
-  - Database & worker readiness checks integrated without fabricating unverified statuses.
-- **Verification Gate:** Alembic upgrade/downgrade test, DB integration test, real Celery task execution through Redis, and FastAPI startup verification.
+### Stage 1B — PostgreSQL, SQLAlchemy, Migrations, Redis & Celery *(Completed — Uncommitted)*
+- **Dependencies:** Stage 1A committed (`f3898f2`).
+- **Status:** Implemented & verified against live PostgreSQL 16 (`postgres:16-alpine`), Redis 7 (`redis:7-alpine`), Alembic roundtrip (`0001` ↔ `0002`), Celery `ping_worker`, and `GET /api/v1/health/ready`.
 
-### Stage 2 — Isolated Browser Sandbox (Docker, Chromium & Playwright)
-- **Dependencies:** Stage 1B approved; Docker Desktop Linux engine active.
-- **Deliverables:**
-  - Disposable, non-root sandbox container (`sandbox/docker/`) with `--cap-drop=ALL`, `no-new-privileges`, read-only rootfs, bounded `noexec,nosuid,nodev` `tmpfs`, CPU/RAM/PID/execution-time limits, zero Docker socket access, and no persistent cookies/credentials.
-  - Hardened network-layer egress proxy (`sandbox/network/`) enforcing scheme allow-list (`http`/`https`), DNS resolution validation & IP pinning (SSRF & DNS rebinding defense), blocking loopback/private/link-local/CGNAT/ULA/cloud metadata IPs, and per-redirect-hop re-validation.
-  - Safe download quarantine (size cap, non-executable, SHA-256 metadata only).
-- **Verification Gate:** Automated sandbox isolation, SSRF, metadata, redirect-to-private-IP, DNS rebinding, and timeout/resource-limit tests in `tests/security/`.
+### Stage 2 — Isolated Browser Sandbox (Docker, Chromium & Playwright) *(Completed — Uncommitted)*
+- **Status:** `safescope-sandbox:latest` (`UID 10001`, Playwright `1.52.0`) and `safescope-egress-proxy:latest` (`UID 10002`, async HTTP/CONNECT proxy with DNS pinning) built and verified live with hardening, direct-bypass, and 8/8 SSRF `403` probes.
 
-### Stage 3 — URL Intelligence & Website Inspection
-- **Dependencies:** Stage 2 approved.
-- **Deliverables:**
-  - URL validation, canonical normalization, IP-based URL detection, suspicious lexical heuristics.
-  - DNS inspection & HTTPS/TLS certificate inspection.
-  - Sandbox Playwright inspection collecting redirect chains, HTTP network requests, external domains, JS/console errors, DOM & login/credential form metadata, download attempts, and bounded screenshot capture.
-  - Explicit provenance & collection status (`collected`, `unavailable`, `failed`, `blocked`) on all evidence records.
-- **Verification Gate:** Unit, integration, and live sandbox fixture tests covering benign, redirecting, failing, and timed-out URLs.
+### Stage 3 — URL Intelligence & Website Inspection *(Completed — Uncommitted)*
+- **Status:** URL validator/normalizer/lexical analyzer, `dnspython` A/AAAA/CNAME, IP-pinned TLS inspection, and Playwright DOM/form/redirect/network/download telemetry implemented and verified.
 
-### Stage 4 — Threat Detection, Phishing Indicators & Explainable Risk Scoring
-- **Dependencies:** Stage 3 approved.
-- **Deliverables:**
-  - Phishing & impersonation indicators (credential forms, cross-origin form actions, domain similarity/lookalikes, brand/content mismatches).
-  - Optional external threat-intelligence provider correlation (gracefully marking unconfigured/failing providers `unavailable` — never as clean).
-  - Evidence-based risk assessment engine (`0–100` score, classification, evidence coverage ratio, human-readable explanations, explicit disclosure of missing evidence).
-- **Verification Gate:** Synthetic benign/phishing fixture tests + explicit **missing-evidence-is-not-safety** test cases.
+### Stage 4 — Threat Detection, Phishing Indicators & Explainable Risk Scoring *(Completed — Uncommitted)*
+- **Status:** Brand lookalike/title mismatch, cross-origin & HTTP credential forms, urgency phrases, optional local blocklist (`unavailable` when unconfigured), deterministic `0–100` scoring (`low`/`moderate`/`high`/`critical`/`inconclusive`) with missing-evidence disclosure implemented and verified.
 
-### Stage 5 — React Frontend, Scan Interface, Results, History & Dashboard
-- **Dependencies:** Stage 1B API contract & Stage 4 scoring outputs.
-- **Deliverables:**
-  - React + TypeScript + Vite + Tailwind CSS app under `frontend/` with typed Axios client (`src/api/`).
-  - URL submission form, live scan status polling, investigation detail view (evidence, redirects, network activity, risk explanations, screenshots), scan history table, and dashboard KPIs/charts.
-  - Loading, empty, and error states on every view; strict XSS-safe rendering of untrusted scan fields.
-- **Verification Gate:** Vitest component tests, strict TypeScript build, and XSS escaping checks.
+### Stage 5 — React Frontend, Scan Interface, Results, History & Dashboard *(Completed — Uncommitted)*
+- **Status:** Full React + TypeScript + Vite + Tailwind + Recharts app under `frontend/` (`Dashboard`, `Scanner`, `Results`, `History`, `Evidence`, `About`), typed Axios client, `8/8` Vitest tests passed, `tsc -b && vite build` clean.
 
-### Stage 6 — Full Application Integration, E2E Testing & Security Verification
-- **Dependencies:** Stage 5 approved.
-- **Deliverables:**
-  - End-to-end verification of the complete 9-step workflow (submit → validate → create job → worker processes → isolated browser inspects → evidence collected → risk assessment generated → results stored → frontend displays).
-  - Error, timeout, and SSRF/containment regression suites (`tests/e2e/`, `tests/security/`).
-  - Optional forensic PDF export if schedule permits after the core workflow is solid.
-- **Verification Gate:** All automated test suites passing with zero critical unresolved security findings.
+### Stage 6 — Full Application Integration, E2E Testing & Security Verification *(Completed — Uncommitted)*
+- **Status:** `105/105` Pytest tests passed (`0` skipped), live 2-scan Playwright Chromium E2E pipeline verified (phishing `CRITICAL 100/100` + metadata redirect `BLOCKED 403`), live API probe verified against PostgreSQL 16, zero leftover scan containers.
 
-### Stage 7 — Production Deployment, HTTPS & Monitoring
-- **Dependencies:** Stage 6 approved; hosting provider evaluated for container isolation and egress control feasibility.
-- **Deliverables:**
-  - Production Docker Compose deployment on a suitable cloud VPS (frontend, FastAPI backend, PostgreSQL with persistent volume, Redis, Celery worker, isolated browser execution service, reverse proxy with HTTPS).
-  - Distinct production env config, secret management, health checks, restart policies, logs, and basic monitoring.
-  - Verified public HTTPS URL accessible externally.
-- **Verification Gate:** Live smoke & core-workflow verification over public HTTPS (no fabricated results).
+### Stage 7 — Production Deployment, HTTPS & Monitoring *(Prepared — Pending VPS & Domain)*
+- **Status:** `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`, `deploy/Caddyfile`, `.env.production.example`, `docker-compose.prod.yml` (validated cleanly), and `docs/DEPLOYMENT.md` prepared. Live public HTTPS deployment awaits a Linux VPS, domain DNS, and explicit approval for hosting.
 
-### Stage 8 — Final Hackathon Demonstration, Documentation & Presentation
-- **Dependencies:** Stage 7 verified.
-- **Deliverables:**
-  - Final documentation refresh (`README.md`, `PROJECT_STATUS.md`, `IMPLEMENTATION_LOG.md`, deployment/demo guide).
-  - Rehearsed live demonstration workflow using real inspections (and clearly labeled test fixtures only where illustrating edge cases).
+### Stage 8 — Final Hackathon Demonstration, Documentation & Presentation *(Ready for Rehearsal)*
+- **Status:** Documentation synchronized with live verification outputs. Demo can run locally end-to-end immediately with zero fabricated results.
 
 ---
 
@@ -118,12 +79,12 @@ Maintain these invariants in every stage from Stage 1B onward:
 
 SafeScope is complete only when all items below are empirically verified:
 
-- [ ] Core URL scanning works end-to-end
-- [ ] Browser isolation & SSRF/DNS-rebinding defenses are demonstrated via tests
-- [ ] Evidence collection and provenance/failure states work accurately
-- [ ] Risk assessment is explainable and distinguishes missing evidence from safety
-- [ ] Frontend and backend are fully integrated with scan history
-- [ ] Automated unit, integration, security, and E2E tests pass
-- [ ] Production deployment works with persistent storage, health checks, and HTTPS
-- [ ] Public HTTPS URL is live and verified
-- [ ] Live hackathon demonstration runs without fabricated results
+- [x] Core URL scanning works end-to-end (live Playwright Chromium E2E scans verified against PostgreSQL 16 + API)
+- [x] Browser isolation & SSRF/DNS-rebinding defenses are demonstrated via tests (`29` policy tests + live hardening/bypass/8-probe SSRF + live 302 metadata redirect block)
+- [x] Evidence collection and provenance/failure states work accurately (`collected`/`unavailable`/`failed`/`blocked`/`not_applicable`)
+- [x] Risk assessment is explainable and distinguishes missing evidence from safety (`low` gated on `>= 0.5` coverage; `inconclusive` otherwise)
+- [x] Frontend and backend are fully integrated with scan history (`8/8` Vitest + clean `tsc -b && vite build`)
+- [x] Automated unit, integration, security, and E2E tests pass (`105/105` Pytest, `8/8` Vitest, `0` skipped)
+- [ ] Production deployment works with persistent storage, health checks, and HTTPS *(Compose, Dockerfiles, Caddyfile, and docs ready; awaiting Linux VPS & domain)*
+- [ ] Public HTTPS URL is live and verified *(Blocked on VPS/domain/hosting approval)*
+- [ ] Live hackathon demonstration runs without fabricated results *(Ready locally; final rehearsal pending)*
