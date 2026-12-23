@@ -1,0 +1,102 @@
+# SafeScope .gitignore
+# Protect secrets, untrusted sandbox captures, local artifacts, and build outputs.
+
+# --- Environment files & secrets ---
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.der
+*.jks
+*.keystore
+*.secret
+*secrets*
+!docs/*secret*
+credentials.json
+service-account*.json
+
+# --- Untrusted browser sandbox artifacts & forensic captures ---
+sandbox/artifacts/
+sandbox/quarantine/
+sandbox/downloads/
+backend/var/evidence/
+var/evidence/
+*.har
+*cookies*
+playwright-report/
+test-results/
+.playwright/
+
+# --- Generated forensic reports & temporary data ---
+reports/
+artifacts/
+data/
+*.pdf
+!docs/*.pdf
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+*.egg-info/
+dist/
+build/
+
+# --- Node.js / Frontend ---
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Databases & local storage ---
+*.sqlite
+*.sqlite3
+*.db
+*.sql.gz
+*.dump
+pgdata/
+redisdata/
+celerybeat-schedule*
+
+# --- Logs ---
+*.log
+logs/
+
+# --- OS & IDE ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*.local
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*~
