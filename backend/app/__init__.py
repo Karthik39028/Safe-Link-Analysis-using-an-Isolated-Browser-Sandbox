@@ -1,0 +1,1 @@
+"""SafeScope backend application package."""

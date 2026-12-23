@@ -90,3 +90,74 @@ Initialize Git in `D:\Hackathon`, perform pre-commit security verification, conn
 
 ### Next Step
 - Stage 1 development has **not** started; awaiting explicit user approval.
+
+---
+
+## 2026-12-23 — Stage 1A: Backend Foundation
+
+### Objective
+Implement the standalone FastAPI backend foundation (Pydantic Settings v2, standard-library structured logging with redaction, centralized exception handling, `GET /api/v1/health`, Pytest/HTTPX tests, and `pyproject.toml`) without introducing PostgreSQL, Redis, Celery, Playwright, or later-stage modules.
+
+### Environment Verified
+- Interpreter: `D:\Hackathon\.venv\Scripts\python.exe` (`Python 3.12.10`, `pip 25.0.1`)
+- Docker Desktop: `29.9.3` (`OSType=linux`), Compose `v5.7.1`, `hello-world` verified in pre-Stage 1A check.
+
+### Files Created & Modified
+- **Created:** `backend/pyproject.toml`, `backend/app/__init__.py`, `backend/app/main.py`, `backend/app/api/__init__.py`, `backend/app/api/v1/__init__.py`, `backend/app/api/v1/router.py`, `backend/app/api/v1/endpoints/__init__.py`, `backend/app/api/v1/endpoints/health.py`, `backend/app/core/__init__.py`, `backend/app/core/config.py`, `backend/app/core/logging.py`, `backend/app/core/exceptions.py`, `backend/app/schemas/__init__.py`, `backend/app/schemas/health.py`, `backend/app/schemas/error.py`, `backend/tests/__init__.py`, `backend/tests/conftest.py`, `backend/tests/test_health.py`, `backend/tests/test_config.py`, `backend/tests/test_error_handling.py`
+- **Modified:** `backend/.env.example`, `backend/README.md`, `PROJECT_STATUS.md`, `IMPLEMENTATION_LOG.md`, `docs/FOUNDATION_CHECKLIST.md`
+
+### Key Dependencies Installed (`D:\Hackathon\.venv`)
+- `safescope-backend==1.0.0` (editable)
+- `fastapi==0.168.4`, `starlette==1.11.2`, `uvicorn==0.58.0`
+- `pydantic==2.14.4`, `pydantic-settings==2.16.4`, `python-dotenv==1.2.4`
+- `pytest==8.4.2`, `httpx==0.29.0`
+
+### Defects Caught & Fixed During Verification
+1. `logging.py`: Fixed double-redaction bug where `[REDACTED]@host` caused `urlsplit` to raise `ValueError: Invalid IPv6 URL` on the second formatter pass, dropping the rest of the URL. Separated userinfo redaction before `urlsplit`, refined auth/inline secret regex lookaheads, and marked records with `_safescope_redacted`.
+2. `exceptions.py`: Replaced deprecated `status.HTTP_422_UNPROCESSABLE_ENTITY` with `status.HTTP_422_UNPROCESSABLE_CONTENT` for Starlette `1.11.2` compatibility.
+
+### Verification Results
+- `D:\Hackathon\.venv\Scripts\python.exe -m pytest backend/tests -v`: **28 passed, 1 warning (upstream Starlette httpx deprecation) in 0.15s** (exit code `0`).
+- Live Uvicorn smoke test (`uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000`):
+  - Startup emitted structured JSON log (`safescope.app`) cleanly with zero errors/warnings.
+  - `GET /api/v1/health` → `200 OK`, body `{"status":"healthy","application":"SafeScope","version":"1.0.0","environment":"development"}`.
+  - `GET /docs` → `200 OK` (Swagger UI served).
+
+### Next Step
+- Stage 1A changes are uncommitted; awaiting developer review, commit/push authorization, and explicit approval before starting **Stage 1B**.
+
+---
+
+## 2026-12-23 — Stage 1A Security Hardening & Audit Corrections
+
+### Objective
+Remediate findings from the independent Stage 1A code audit without introducing any Stage 1B/1C functionality or changing declared dependencies.
+
+### Files Created & Modified
+- **Created:** `backend/tests/test_logging.py` (`20` dedicated security regression tests; `3` logging tests migrated from `test_config.py`).
+- **Modified:** `backend/app/core/logging.py`, `backend/app/core/exceptions.py`, `backend/app/main.py`, `backend/tests/test_config.py`, `backend/tests/test_error_handling.py`, `backend/README.md`, `PROJECT_STATUS.md`, `IMPLEMENTATION_LOG.md`.
+
+### Key Corrections
+1. **Logging secret redaction (`backend/app/core/logging.py`):**
+   - Generalized URI credential redaction to all URI schemes (`http(s)`, `postgresql`, `postgresql+asyncpg`, `redis`, `rediss`, etc.), splitting authority on the **last** `@` to handle literal `@` in passwords, validating ports, and redacting sensitive fragment parameters.
+   - Added double-quoted/JSON and single-quoted key/value secret redaction preserving valid JSON structure.
+   - Added multiline full-value redaction for `Cookie:` and `Set-Cookie:` headers (multiple pairs & multiple headers).
+   - Expanded `Bearer`/`Basic` token matching to cover punctuation (`:`, `/`, `|`, `_`, `-`, `.`, `~`, `+`, `=`).
+   - Hardened `sanitize_log_context()` for `Mapping`, `list`, `tuple`, `set`/`frozenset`, `BaseException`, and arbitrary fallback objects, plus safe `json.dumps` `default`.
+   - Verified repeated redaction idempotency (`once == twice == thrice`).
+2. **HTTP exception header preservation (`backend/app/core/exceptions.py`):**
+   - Forwarded `exc.headers` via `_build_error_response(..., headers=headers)` so `Allow` (`405`), `WWW-Authenticate` (`401`), and custom headers (e.g., `Retry-After`) are preserved without altering the error JSON envelope.
+3. **Lazy default ASGI app (`backend/app/main.py`):**
+   - Replaced eager import-time `app = create_app()` with PEP 562 lazy `__getattr__` so importing `create_app` in tests does not eagerly load `backend/.env` or mutate logging handlers.
+4. **Test count correction:**
+   - Previous Stage 1A checklist miscounted `test_config.py` (`17` items = `14` config + `3` logging) as "12 config tests".
+   - After migrating logging tests into `test_logging.py` and adding regression tests: **47 total tests** (`test_config.py`: `14`, `test_logging.py`: `20`, `test_error_handling.py`: `9`, `test_health.py`: `4`).
+
+### Verification Results
+- Adversarial redaction probe script: **27/27 PASS** (`TOTAL_PROBE_FAILURES: 0`).
+- `D:\Hackathon\.venv\Scripts\python.exe -m pytest backend/tests -v`: **47 passed, 1 warning in 0.26s** (upstream `StarletteDeprecationWarning` for `httpx` vs `httpx2`; unchanged per authorization).
+- `D:\Hackathon\.venv\Scripts\python.exe -m pip check`: `No broken requirements found.` (`exit code 0`).
+- Live Uvicorn smoke check (`app.main:app`): `GET /api/v1/health` → `200 OK`; `POST /api/v1/health` → `405` with `Allow: GET` preserved.
+
+### Next Step
+- Awaiting developer final review and explicit authorization to commit/push Stage 1A before starting **Stage 1B**.

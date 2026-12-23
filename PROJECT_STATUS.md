@@ -1,7 +1,7 @@
 # SafeScope Project Status
 
 **Last Updated:** 2026-12-23
-**Current Development Stage:** **Stage 0 — Project Initialization & Engineering Foundation** (Completed; awaiting explicit approval to start Stage 1)
+**Current Development Stage:** **Stage 1A — Backend Foundation (Hardened)** (Completed; awaiting final review, commit/push authorization, and explicit approval to start Stage 1B)
 
 ---
 
@@ -9,8 +9,10 @@
 
 | Stage | Description | Status | Approval Gate |
 | --- | --- | --- | --- |
-| **Stage 0** | Project Initialization & Engineering Foundation | **Completed (Pending Review)** | Awaiting user approval |
-| **Stage 1** | Core Backend Scaffold, Database Design (`DATABASE_DESIGN.md`), Redis/Celery & Base API (`API_DOCUMENTATION.md`) | Not Started | Requires Stage 0 approval |
+| **Stage 0** | Project Initialization & Engineering Foundation | **Completed** | Approved (pushed to `origin/main`) |
+| **Stage 1A** | Backend Foundation (FastAPI, Settings v2, Hardened Logging, Error Handling, Health API, Pytest) | **Completed & Hardened (Pending Final Review)** | Awaiting commit/push & Stage 1B approval |
+| **Stage 1B** | Database Layer (PostgreSQL, SQLAlchemy, Alembic & `DATABASE_DESIGN.md`) | Not Started | Requires Stage 1A approval |
+| **Stage 1C** | Async Queue Scaffold (Redis & Celery Worker) | Not Started | Requires Stage 1B approval |
 | **Stage 2** | Module 1: URL Intelligence Engine | Not Started | Requires Stage 1 approval |
 | **Stage 3** | Modules 2 & 3: Isolated Browser Sandbox, Egress Proxy & Behaviour Monitoring | Not Started | Requires Stage 2 approval |
 | **Stage 4** | Module 4: Phishing & Brand Impersonation Detection | Not Started | Requires Stage 3 approval |
@@ -48,17 +50,19 @@
 | `docs/ROADMAP.md` | Completed (Stage 0) | Stages 0–8 dependencies, deliverables, and gates |
 | `docs/FOUNDATION_CHECKLIST.md` | Completed (Stage 0) | Acceptance criteria and Stage 0 verification results |
 | `docs/README.md` | Completed (Stage 0) | Documentation index |
-| `DATABASE_DESIGN.md` | Pending (Stage 1) | Deferred per ADR-005 until schema/models are designed |
-| `API_DOCUMENTATION.md` | Pending (Stage 1–2) | Deferred per ADR-005 until `/api/v1` endpoints are defined |
+| `backend/README.md` | Updated (Stage 1A) | Setup, venv, server, health endpoint, tests, and scope boundaries |
+| `DATABASE_DESIGN.md` | Pending (Stage 1B) | Deferred per ADR-005 until schema/models are designed |
+| `API_DOCUMENTATION.md` | Pending (Stage 1B–2) | Deferred per ADR-005 until full `/api/v1` endpoints are defined |
 
 ---
 
-## Known Issues & Environment Gaps
+## Known Issues & Environment Notes
 
-1. **Python version mismatch:** Target backend runtime is **Python 3.12**, while the inspected local environment only has **Python 3.14.7** (`C:\Python314\python.exe`). Resolution needed before Stage 1 (install Python 3.12 or standardize backend execution inside `python:3.12-slim` Docker containers).
-2. **Docker daemon not verified:** Docker CLI `29.9.3` is installed, but daemon connectivity / Linux container support could not be verified inside the sandbox environment.
-3. **Threat intelligence credentials unconfigured:** External API keys (`VIRUSTOTAL_API_KEY`, `URLSCAN_API_KEY`, `GOOGLE_SAFE_BROWSING_API_KEY`, `ABUSEIPDB_API_KEY`) are intentionally empty templates until Stage 5.
-4. **No application tests exist yet:** Automated unit, integration, e2e, and security tests are scheduled to start in Stage 1.
+1. **Python 3.12 ready (resolved):** `Python 3.12.10` is installed and configured in the project root virtual environment (`D:\Hackathon\.venv\Scripts\python.exe`). Note that the Windows `py` launcher default (`*`) remains `3.14`, so always activate `.venv` or invoke `py -3.12` explicitly.
+2. **Docker Desktop ready (resolved):** Docker Client/Server `29.9.3` (`Docker Desktop 4.100.1`, `OSType=linux`), Docker Compose `v5.7.1`, and `hello-world` container execution were verified.
+3. **Upstream Starlette warning:** `pytest` emits 1 upstream `StarletteDeprecationWarning` (`Using 'httpx' with 'starlette.testclient' is deprecated; install 'httpx2' instead.`) from `starlette==1.11.2`. Deliberately left unactioned in Stage 1A (no `httpx2` dependency added and no warning suppression configured).
+4. **Threat intelligence credentials unconfigured:** External API keys (`VIRUSTOTAL_API_KEY`, `URLSCAN_API_KEY`, `GOOGLE_SAFE_BROWSING_API_KEY`, `ABUSEIPDB_API_KEY`) remain intentionally empty templates until Stage 5.
+5. **External services not yet connected:** PostgreSQL, Redis, Celery, and browser sandbox are intentionally unimplemented in Stage 1A.
 
 ---
 
@@ -73,15 +77,20 @@
 
 ## Testing Status
 
-- **Stage 0 Foundation Verification:** **13/14 Pass, 1 Warning** (`F-14`: local Python `3.14.7` vs. target `3.12`, Docker daemon unverified in sandbox). Full matrix recorded in [docs/FOUNDATION_CHECKLIST.md](docs/FOUNDATION_CHECKLIST.md).
-- **Unit / Integration / E2E / Security Tests:** None implemented or executed yet (0/0 — by design for Stage 0).
+- **Stage 0 Foundation Verification:** **15/15 Pass, 0 Warning, 0 Fail** (after `F-14` resolved with verified Python `3.12.10` and Docker Linux engine). See [docs/FOUNDATION_CHECKLIST.md](docs/FOUNDATION_CHECKLIST.md).
+- **Stage 1A Backend Tests (`python -m pytest backend/tests -v`):** **47/47 PASSED** (`0.26s`, `1` upstream Starlette/`httpx` deprecation warning):
+  - `test_config.py`: **14 passed** (settings defaults, overrides, validation, production `DEBUG` guard, caching, non-exposure)
+  - `test_logging.py`: **20 passed** (quoted/JSON secrets, DB/Redis URIs, literal `@`, Cookie/Set-Cookie headers, Bearer/Basic, nested/set/tuple/exception context, idempotency, malformed URIs, JSON/text formatters)
+  - `test_error_handling.py`: **9 passed** (`404`, `405` + `Allow`, `401` + `WWW-Authenticate`, `429` + `Retry-After`, `422`, `AppException`, `403`, masked `500`, unhandled `500`)
+  - `test_health.py`: **4 passed** (`200` schema, settings override, no fake deps, OpenAPI `/docs` + schema)
+- **Stage 1A Adversarial Redaction Probes:** **27/27 PASS** (`TOTAL_PROBE_FAILURES: 0`).
+- **Stage 1A Live Server Smoke Check:** Lazy `app.main:app` started cleanly via Uvicorn; `GET /api/v1/health` → `200 OK`; `POST /api/v1/health` → `405` with `Allow: GET` preserved.
+- **Integration / E2E / Security Containment Tests:** Scheduled starting Stages 1B–3 (not implemented in Stage 1A).
 
 ---
 
 ## Next Milestone
 
-**Stage 1 — Core Backend Scaffold, Database Design, Redis/Celery Setup & Base Versioned API**
+**Stage 1B — Database Layer (PostgreSQL, SQLAlchemy, Alembic & `DATABASE_DESIGN.md`)**
 
-Before starting Stage 1, confirm:
-1. Approval of the Stage 0 foundation structure, rules, and documentation.
-2. Preference for Python runtime strategy (install Python 3.12 locally vs. Docker `python:3.12-slim`).
+Awaiting explicit user approval to commit/push Stage 1A and start Stage 1B.
